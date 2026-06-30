@@ -10,5 +10,7 @@ export default async (req: Request): Promise<Response> => {
   });
 };
 
-// Route every /api/* request to this function.
-export const config = { path: "/api/*" };
+// NOTE: routing is done via the redirect in netlify.toml (/api/* →
+// /.netlify/functions/api/:splat), which handleApiRequest() normalizes back to
+// /api/*. We deliberately do NOT set `config.path` here — combining it with the
+// redirect made the legacy /.netlify/functions/api path 404.
