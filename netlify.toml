@@ -1,0 +1,25 @@
+# Netlify deploy config for VoiceBite.
+# The frontend is built to ./dist (static). The backend runs as a Netlify Function
+# at /api/* (see netlify/functions/api.mts) — NOT a long-lived Bun server.
+
+[build]
+  command = "bun run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  # Bundle the TS function + its imports (server/handler.ts, @clerk/backend, @upstash/vector).
+  node_bundler = "esbuild"
+
+# Route /api/* to the function first (force, so the SPA catch-all below never shadows it).
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# SPA fallback: every other path serves the app shell (client handles /vendor, /?q=, …).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
