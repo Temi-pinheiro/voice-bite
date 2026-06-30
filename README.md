@@ -30,6 +30,9 @@ those keys it falls back to a built-in catalog. The final "order" is a simulated
   - `GET /api/health` — which capabilities are configured (voice/auth/vector).
 - **Crawler** — `bun run ingest` uses **Firecrawl** to pull real Bali restaurant/menu data
   → caches `server/data/listings.json` → upserts one vector per dish to Upstash.
+- **Vendor layer** — restaurants **not on any app** self-onboard by voice or form
+  (`POST /api/vendor`, open) → written into the vector DB → shown in search as **Direct**
+  results with a **Get directions** (Google Maps) button instead of Order.
 
 ## The demo flow
 
@@ -41,6 +44,20 @@ those keys it falls back to a built-in catalog. The final "order" is a simulated
 
 > The agent is **ears + mouth only**: it has no food knowledge of its own and must call
 > `search_food` for every recommendation, so it can never invent a restaurant or price.
+
+## Vendors — get listed without being on an app
+
+Open **For restaurants** in the header (or visit `/vendor`). A restaurant owner can:
+
+1. **Talk it through** — tap the mic; the agent asks for the name, cuisine, address and a
+   few best dishes, then calls `submit_vendor` to fill an **editable profile** on screen.
+   (No OpenAI key? Just type it into the same form.)
+2. Tap **Go live** → `POST /api/vendor` normalizes the dishes, writes them to the vector
+   DB, and they appear in customer search immediately — tagged **Direct**, with a small
+   visibility boost, and a **Get directions** button instead of Order.
+
+Onboarding is **open** (no sign-in). The cross-platform comparison doesn't apply to a
+Direct vendor (they're on no app), so it shows as a single listing.
 
 ## How the data works (important)
 
@@ -109,12 +126,13 @@ bun run start      # Bun serves ./dist AND the API on http://localhost:8099
 ```
 voicebite-app/
 ├─ server/              # Bun backend
-│  ├─ index.ts          #   routes + Clerk token verification (voice/order gated)
-│  ├─ ranking.ts        #   hybrid search: vector recall → re-rank; NL parsing + tags
+│  ├─ index.ts          #   routes + Clerk verification + POST /api/vendor (open)
+│  ├─ ranking.ts        #   hybrid search: vector recall → re-rank; vendor merge + tags
 │  ├─ vector.ts         #   Upstash Vector client (upsert/query, metadata filters)
 │  ├─ crawl.ts          #   `bun run ingest` — Firecrawl → normalize → Upstash
-│  ├─ food-data.ts      #   mock catalog + expandDish (per-platform synthesizer)
-│  ├─ data/listings.json#   crawled dishes cache (generated, gitignored)
+│  ├─ normalize.ts      #   shared text→MenuItem helpers (crawler + vendor)
+│  ├─ food-data.ts      #   mock catalog + expandDish (platform synth / Direct vendor)
+│  ├─ data/*.json       #   crawled (listings) + vendor caches (generated, gitignored)
 │  └─ util.ts
 ├─ shared/types.ts      # types shared by client + server
 ├─ src/
@@ -122,6 +140,7 @@ voicebite-app/
 │  ├─ hooks/use-voice-session.ts   # OpenAI Realtime over WebRTC + tool calls
 │  ├─ lib/auth.tsx      # Clerk auth bridge (safe when Clerk is off)
 │  ├─ components/       # voice orb, result cards, drawers, transcript, header, …
+│  │  ├─ vendor-onboarding.tsx   # "For restaurants" voice/form onboarding
 │  │  └─ ui/            # shadcn/ui primitives
 │  └─ lib/              # api client, platform meta, utils
 └─ vite.config.ts       # dev proxy /api → :8099, @ and @shared aliases

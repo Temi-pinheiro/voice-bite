@@ -9,6 +9,7 @@ import { ResultsList } from "@/components/results-list";
 import { TextSearchBar } from "@/components/text-search-bar";
 import { OrderDrawer } from "@/components/order-drawer";
 import { SettingsDrawer } from "@/components/settings-drawer";
+import { VendorOnboarding } from "@/components/vendor-onboarding";
 import { useVoiceSession, type VoiceStatus } from "@/hooks/use-voice-session";
 import { getHealth, placeOrder, searchFood } from "@/lib/api";
 import { useAuthBridge } from "@/lib/auth";
@@ -24,6 +25,8 @@ const STATUS_TEXT: Record<VoiceStatus, string> = {
   error: "Voice hit a snag — tap to retry",
 };
 
+type AppMode = "customer" | "vendor";
+
 export default function App() {
   const [serverConfigured, setServerConfigured] = useState(false);
   const [storedKey, setStoredKey] = useState<string>(() => localStorage.getItem(KEY_STORAGE) || "");
@@ -32,6 +35,9 @@ export default function App() {
   const [selected, setSelected] = useState<FoodResult | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appMode, setAppMode] = useState<AppMode>(() =>
+    typeof window !== "undefined" && window.location.pathname === "/vendor" ? "vendor" : "customer",
+  );
 
   const { isSignedIn, openSignIn, getToken } = useAuthBridge();
 
@@ -58,12 +64,30 @@ export default function App() {
       .catch(() => setLoading(false));
   }, [onResults]);
 
+  // Keep mode in sync with browser back/forward (/ vs /vendor).
+  useEffect(() => {
+    const onPop = () =>
+      setAppMode(window.location.pathname === "/vendor" ? "vendor" : "customer");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   // Surface voice errors as toasts; nudge to settings if it's a key problem.
   useEffect(() => {
     if (!voice.error) return;
     toast.error(voice.error);
     if (/no_key|key|401|forbidden/i.test(voice.error)) setSettingsOpen(true);
   }, [voice.error]);
+
+  const setMode = useCallback(
+    (m: AppMode) => {
+      if (voice.isLive) voice.stop(); // stop the customer mic when leaving
+      setAppMode(m);
+      const path = m === "vendor" ? "/vendor" : "/";
+      if (window.location.pathname !== path) window.history.pushState(null, "", path);
+    },
+    [voice],
+  );
 
   const voiceAvailable = serverConfigured || !!storedKey;
 
@@ -138,12 +162,53 @@ export default function App() {
   );
 
   const goHome = useCallback(() => {
-    if (voice.isLive) voice.stop();
+    setMode("customer");
     setResults(null);
     setLoading(false);
-  }, [voice]);
+  }, [setMode]);
+
+  // From the vendor "go live" success → jump to customer search for the new dish.
+  const goToSearchFromVendor = useCallback(
+    (query: string) => {
+      setMode("customer");
+      setLoading(true);
+      searchFood({ query })
+        .then(onResults)
+        .catch(() => setLoading(false));
+    },
+    [setMode, onResults],
+  );
 
   const showHero = !results && !loading;
+
+  if (appMode === "vendor") {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background">
+        <BrandHeader
+          voiceConfigured={voiceAvailable}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onHome={goHome}
+          appMode={appMode}
+          onToggleMode={() => setMode("customer")}
+        />
+        <main className="flex-1">
+          <VendorOnboarding
+            voiceAvailable={voiceAvailable}
+            getToken={getToken}
+            onOpenVoiceSetup={() => setSettingsOpen(true)}
+            onGoToSearch={goToSearchFromVendor}
+          />
+        </main>
+        <SettingsDrawer
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          serverConfigured={serverConfigured}
+          storedKey={storedKey}
+          onSaveKey={handleSaveKey}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -151,6 +216,8 @@ export default function App() {
         voiceConfigured={voiceAvailable}
         onOpenSettings={() => setSettingsOpen(true)}
         onHome={goHome}
+        appMode={appMode}
+        onToggleMode={() => setMode("vendor")}
       />
 
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-36 pt-5">

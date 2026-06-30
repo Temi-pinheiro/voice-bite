@@ -1,4 +1,4 @@
-import { Mic, KeyRound, LogIn } from "lucide-react";
+import { Mic, KeyRound, LogIn, Store, UtensilsCrossed } from "lucide-react";
 import { UserButton } from "@clerk/react";
 import { useAuthBridge } from "@/lib/auth";
 
@@ -6,10 +6,19 @@ interface BrandHeaderProps {
   voiceConfigured: boolean;
   onOpenSettings: () => void;
   onHome: () => void;
+  appMode: "customer" | "vendor";
+  onToggleMode: () => void;
 }
 
-export function BrandHeader({ voiceConfigured, onOpenSettings, onHome }: BrandHeaderProps) {
+export function BrandHeader({
+  voiceConfigured,
+  onOpenSettings,
+  onHome,
+  appMode,
+  onToggleMode,
+}: BrandHeaderProps) {
   const { enabled, isSignedIn, openSignIn } = useAuthBridge();
+  const toVendor = appMode === "customer";
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
@@ -22,6 +31,15 @@ export function BrandHeader({ voiceConfigured, onOpenSettings, onHome }: BrandHe
         </button>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleMode}
+            className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {toVendor ? <Store className="h-3.5 w-3.5" /> : <UtensilsCrossed className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{toVendor ? "For restaurants" : "For diners"}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenSettings}
